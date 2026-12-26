@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <title>شخصية تفاعلية</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #111; }
+    canvas { display: block; }
+    #ui {
+      position: absolute; top: 20px; left: 20px; color: white;
+      background: rgba(0,0,0,0.6); padding: 15px; border-radius: 10px;
+      font-family: Arial;
+    }
+    button, input { margin: 5px 0; display: block; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <h3>تحكم الشخصية</h3>
+    <label>لون البشرة: <input type="color" id="skinColor" value="#ffdbac"></label>
+    <label>لون الشعر: <input type="color" id="hairColor" value="#3a2a1a"></label>
+    <button id="reset">إعادة تعيين</button>
+    <p>استخدم الماوس للدوران والتقريب</p>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { VRMLoaderPlugin, VRMUtils } from 'https://unpkg.com/@pixiv/three-vrm@2.1.0/lib/three-vrm.module.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x222222);
+
+    const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 20);
+    camera.position.set(0, 1.4, 2.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.2, 0);
+    controls.enableDamping = true;
+
+    // إضاءة جميلة
+    const light = new THREE.DirectionalLight(0xffffff, 1.2);
+    light.position.set(1, 2, 2);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+
+    let currentVRM = null;
+
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+
+    // غير المسار هذا لموديل الـ VRM حقك
+    loader.load('./model.vrm', (gltf) => {
+      const vrm = gltf.userData.vrm;
+      VRMUtils.removeUnnecessaryVertices(gltf.scene);
+      VRMUtils.removeUnnecessaryJoints(gltf.scene);
+
+      vrm.scene.traverse((obj) => {
+        obj.frustumCulled = false;
+      });
+
+      currentVRM = vrm;
+      scene.add(vrm.scene);
+
+      // وضع أولي ناعم
+      vrm.humanoid.getNormalizedBoneNode('hips').position.y = 0;
+    });
+
+    // تغيير الألوان (يحتاج الموديل يدعم المواد)
+    document.getElementById('skinColor').addEventListener('input', (e) => {
+      if (!currentVRM) return;
+      currentVRM.scene.traverse((obj) => {
+        if (obj.isMesh && obj.material.name?.toLowerCase().includes('skin')) {
+          obj.material.color.set(e.target.value);
+        }
+      });
+    });
+
+    document.getElementById('hairColor').addEventListener('input', (e) => {
+      if (!currentVRM) return;
+      currentVRM.scene.traverse((obj) => {
+        if (obj.isMesh && obj.material.name?.toLowerCase().includes('hair')) {
+          obj.material.color.set(e.target.value);
+        }
+      });
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      if (currentVRM) currentVRM.update(0.016);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
